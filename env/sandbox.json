@@ -1,0 +1,11 @@
+{
+  "$comment": "沙箱 org aidlc-demo-lab 的角色分配（按 AI-DLC 职责分离：同一个人不同时承担业务侧与工程侧的 Gate）。epiphany97 = 业务发起人 + PO；lwjepiphany-maker = 架构师 + 开发负责人 + 发布负责人。因此「设计&Bolt评审」（architects+po）必须两个人分别 /approve。注意：GitHub 创建 team 时会把执行脚本的人自动加为 maintainer，若执行者不在某 team 的列表里，setup_org.py 会自动把成员文件未列出的执行者移出（--keep-creator-in-teams 可保留）。",
+  "org": "aidlc-demo-lab",
+  "teams": {
+    "business":   ["epiphany97"],
+    "po":         ["epiphany97"],
+    "architects": ["lwjepiphany-maker"],
+    "dev_leads":  ["lwjepiphany-maker"],
+    "release":    ["lwjepiphany-maker"]
+  }
+}
