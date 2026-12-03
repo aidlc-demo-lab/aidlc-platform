@@ -193,9 +193,9 @@ class Api:
             data = [x for page in data for x in page]
         return data
 
-    def graphql_raw(self, query: str, variables: dict | None = None) -> dict:
+    def graphql_raw(self, query: str, variables: dict | None = None, retries: int = 3) -> dict:
         payload = json.dumps({"query": query, "variables": variables or {}}, ensure_ascii=False)
-        data = _loads(run_gh(["api", "graphql", "--input", "-"], payload))
+        data = _loads(run_gh(["api", "graphql", "--input", "-"], payload, retries=retries))
         if isinstance(data, dict) and data.get("errors"):
             raise GhError("; ".join(e.get("message", "") for e in data["errors"]), body=data)
         return data.get("data", {}) if isinstance(data, dict) else {}
@@ -246,7 +246,9 @@ class Api:
         if self.dry_run:
             plan(desc + "\n  GraphQL " + json.dumps(variables, ensure_ascii=False)[:600])
             return fake
-        return self.graphql_raw(query, variables)
+        # 写操作不自动重试：超时/5xx 时请求可能已在服务端生效，盲目重试会产生重复资源
+        # （例如 copyProjectV2 复制出两个同名 Project）。调用方自行"先查再重试"，脚本整体可重跑（幂等）。
+        return self.graphql_raw(query, variables, retries=0)
 
     def cli(self, desc: str, args: list[str], *, input_text: str | None = None, redact: bool = False) -> str:
         if self.dry_run:

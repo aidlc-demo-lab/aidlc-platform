@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import time
 from typing import Any
 
 import payloads as P
@@ -228,10 +229,20 @@ def create_project(api: Api, owner_id: str, title: str) -> dict:
 
 
 def copy_project(api: Api, org: str, template: dict, owner_id: str, title: str) -> dict:
-    res = api.mutate(f"从模板 Project #{template['number']}「{template['title']}」复制出「{title}」（不含 draft issues）",
-                     M_COPY_PROJECT,
-                     {"input": {"projectId": template["id"], "ownerId": owner_id, "title": title,
-                                "includeDraftIssues": False}})
+    try:
+        res = api.mutate(f"从模板 Project #{template['number']}「{template['title']}」复制出「{title}」（不含 draft issues）",
+                         M_COPY_PROJECT,
+                         {"input": {"projectId": template["id"], "ownerId": owner_id, "title": title,
+                                    "includeDraftIssues": False}})
+    except GhError as e:
+        # 复制大型 Project 偶尔超时但服务端已完成：先按标题查，避免重复复制
+        warn(f"复制 Project 返回错误（{e}），等待 10s 后按标题检查是否已复制成功")
+        time.sleep(10)
+        existing = find_project(api, org, title)
+        if existing:
+            done(f"复制实际已成功：Project #{existing['number']}")
+            return existing
+        raise
     if res is None:
         sim = simulated_new_project(api, title)
         full = load_project(api, org, template["number"])
