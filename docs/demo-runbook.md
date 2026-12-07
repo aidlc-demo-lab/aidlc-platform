@@ -26,7 +26,7 @@
 |---|---|---|---|
 | A「业务」 | `<business-user>` | 业务发起人（`aidlc-business`）+ PO（`aidlc-po`） | 用不同颜色的 Chrome 主题，切换时观众能看出来“换人了” |
 | B「工程」 | `<engineering-user>` | 架构师（`aidlc-architects`）+ 开发负责人（`aidlc-dev-leads`）+ 发布负责人（`aidlc-release`） | 同上 |
-| （AI） | GitHub App `aidlc-bot-<your-org>[bot]` | AI 的身份：所有 AI 产出的 commit、PR、看板更新都由它署名 | 不需要登录，由 runner 和 Actions 使用 App 私钥换取令牌 |
+| （AI） | GitHub App `aidlc-bot-<your-org>[bot]` | AI 的身份：所有 AI 产出的 commit、PR、看板更新都由它署名 | 不需要登录，由 `aidlc-board` skill 和 Actions 使用 App 私钥换取令牌 |
 
 > 为什么要两个人：GitHub 不允许 PR 作者批准自己的 PR；AI-DLC 也要求业务侧和工程侧职责分离。所以“设计&Bolt评审”必须由架构师和 PO **两个人分别** `/approve` 才能通过。
 
@@ -68,11 +68,12 @@ cd coupon-center
 set -a; source tools/.env; set +a
 
 kiro-cli --version                 # 确认 Kiro CLI 已登录且可用
-python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 GitHub
 ```
 
+在 `coupon-center` 目录打开 Kiro（IDE 或 `kiro-cli chat`），问一句“现在有哪些 Intent？分别到哪一步了？”。Kiro 能加载 `aidlc-board` skill 并返回看板状态，就说明 skill、App 凭据和看板配置都正常。
+
 - 终端字体放大到 18pt 以上；浏览器缩放 125%。
-- 如果本机有**企业 pre-push 合规检查**或需要人工确认推送，加 `--manual-push`（或 `export AIDLC_PUSH_MODE=manual`）：runner 只 commit，你手动 `git push` 之后再执行 `python3 tools/aidlc.py publish <N>`，继续开 PR 和推进看板。commit 作者仍然是 bot。
+- 如果本机有**企业 pre-push 合规检查**或需要人工确认推送，在 `tools/.env` 中设置 `AIDLC_PUSH_MODE=manual`：skill 在 AI 生成并以 bot 身份 commit 后会停下来，给出要执行的 `git push` 命令；你推送后对 AI 说“push 完了，继续”，skill 再开 PR 并推进看板。
 
 ### 1.4 重置策略（每次演示前选一种）
 
@@ -83,7 +84,7 @@ python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 Gi
 | C. 每场一个新项目 | 演示前（或在第 8 幕现场）运行 `new_project.py` 新建 `coupon-center-<日期>`，在它上面新跑 | 每场都是干净环境，不需要清理 | 会在 org 里积累演示项目，需要定期清理（见下） |
 
 规则：
-- **不要改动 `loyalty-points` 和 Project <P1>**，它们是“标准历史”。尤其不要在 Intent #15 上随手 `/approve`。
+- **不要改动 `loyalty-points` 和 Project <P1>**，它们是“标准历史”。Intent #15 停在「🤖 需求拆解」，可以在第 2 幕用来演示“问 skill 进度”，但不要在上面触发新的阶段或审批。
 - `coupon-center` 一旦被现场用过，下一场就换方案 C 再建一个新项目，不需要手工清理卡片。
 - 清理旧的演示项目（**不可恢复**，只对演示项目执行，绝不要删 `loyalty-points`、`aidlc-*` 仓库、模板 Project 或 Project <P1>）：
   ```bash
@@ -94,9 +95,9 @@ python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 Gi
 
 ### 1.5 最后确认（5 分钟）
 
-- [ ] Project <P1> ② 流程板能看到：Intent #1 在「🤖 Bolt构建中」，U1（#7）在「✅ 完成」，U2–U5 在「🤖 Bolt构建中」，Incident #14 在「📈 运行反馈」，Intent #15 在「💡 意图池」
+- [ ] Project <P1> ② 流程板能看到：Intent #1 在「🤖 Bolt构建中」，U1（#7）和 U2（#8）在「✅ 完成」，U3–U5 在「🤖 Bolt构建中」，Task #13 在「🤖 Bolt构建中」，Incident #14 在「📈 运行反馈」，Intent #15 在「🤖 需求拆解」
 - [ ] Project <P2>（优惠券中心）为空，5 个视图都在
-- [ ] 在 coupon-center 目录执行过一次 `python3 tools/aidlc.py run 1 --dry-run --offline`，确认 Python 环境、配置文件和 prompt 模板都能正常加载
+- [ ] 在 coupon-center 目录的 Kiro 里问过一次进度，确认 `aidlc-board` skill 能加载并返回看板状态（见 1.3）
 - [ ] 手机静音，关闭通知；PPT 里准备一页“沙箱 vs 企业环境”（可直接用 `ghec-migration.md` 最后的表格）
 
 ---
@@ -133,18 +134,18 @@ python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 Gi
 ### 第 2 幕 · AI 立项分析（3 分钟，现场启动 + 回放）
 
 - **目的**：展示“人发起、AI 执行”，以及 AI 先提问、不瞎猜。
-- **操作**：终端（工程侧），在 `coupon-center` 目录：
-  ```bash
-  python3 tools/aidlc.py run 1          # 1 = 刚提交的 Intent 编号
-  # 有 pre-push 合规检查时：
-  # python3 tools/aidlc.py run 1 --manual-push && git push -u origin aidlc/intent-1/ideation && python3 tools/aidlc.py publish 1
-  ```
-  卡片立刻变成「🤖 立项分析」，`Waiting On = 🤖 AI`。**Kiro 运行期间切到浏览器回放 loyalty-points**（不要盯着终端等）。
+- **操作**：工程侧，在 `coupon-center` 目录的 Kiro 中对 AI 说：
+  > 跑 Intent #1 的下一阶段
+
+  `aidlc-board` skill 先查看板，判断出当前处于立项分析阶段，再调用 AI 生成产物。卡片立刻变成「🤖 立项分析」，`Waiting On = 🤖 AI`。**AI 生成期间切到浏览器回放 loyalty-points**（不要盯着 Kiro 等）。
+  - 手动推送模式下，skill 生成完会停下来并给出 `git push` 命令；推送后对 AI 说“push 完了，继续”。
+  - 想让观众看到“skill 怎么判断进度”，可以先问一句“Intent #1 现在到哪一步了？”，再让它跑下一阶段。
 - **回放**：Profile B → Intent #1，滚动到第一条 “AI 已完成「立项分析」（Revision #0，Kiro）”评论。
 - **观众应看到**：
   - AI 生成了 3 份产物（意图陈述、范围文档、立项简报）和 **9 个澄清问题**（Q1–Q9）；每题标注由哪个角色回答（`[业务发起人]`、`[PO]`、`[架构师]`），并给出选择题和推荐选项。
   - 产物以 PR #2 的形式提交，PR 作者是 bot；初版建议是“**有条件 Go**”。
 - **讲解要点**：
+  - 开发者不需要记命令：在 IDE 里用自然语言让 AI 执行，skill 遇到人工 Gate 会停下来说明该谁做什么，不会代人审批。
   - AI-DLC 原则“先提问，再假设”：AI 会先把不确定的地方问清楚；没有答案时才按推荐选项先做，并在产物里标注 `[假设]`。
   - “产物即代码”：AI 的文档以 PR 提交，可以看到每次改了什么，审批也有记录。
 
@@ -228,7 +229,7 @@ python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 Gi
 ### 第 9 幕 · 到客户环境：换成 GitHub Copilot（1 分钟）
 
 - **讲解**：看板、Gate、产物格式与具体 AI 工具无关。在客户的 GitHub Enterprise Cloud 上：
-  - 文档和代码阶段：runner 把任务说明贴到 issue 上，并把 issue 指派给 Copilot cloud agent，由 Copilot 开 PR；
+  - 文档和代码阶段：开发者对 AI 说“把 #N 交给 Copilot”，skill 把任务说明贴到 issue 上，并把 issue 指派给 Copilot cloud agent，由 Copilot 开 PR；
   - Copilot code review 由分支规则自动请求，作为人工 Review 之前的初审，但**人工批准仍然是 Gate**；
   - 切换只需要把仓库变量 `AIDLC_AI_AGENT` 设为 `Copilot`。
 - 详细步骤见 [`ghec-migration.md`](ghec-migration.md)。
@@ -241,9 +242,9 @@ python3 tools/aidlc.py run 1 --dry-run --offline   # 离线演练，不访问 Gi
 |---|---|
 | 第 2 幕 Kiro 超过 2 分钟还没完成 | 不等，直接按剧本回放 loyalty-points 的立项分析（Intent #1 第一条 AI 评论）。在第 4 幕结束或问答时再回到 coupon-center 看结果 |
 | 到第 8 幕结束仍未完成 | 说明“AI 正在后台按同样的规则生成，完成后卡片会自动进入 Go/No-Go”，演示后把链接发给客户 |
-| Kiro 报错或超时（默认 30 分钟） | runner 会报错退出，卡片停在「🤖 立项分析」。演示中不要排查；演示后重新执行 `python3 tools/aidlc.py run 1`（可以加 `--timeout 45`） |
+| Kiro 报错或超时（默认 30 分钟） | skill 会说明失败原因，卡片停在「🤖 立项分析」。演示中不要排查；演示后在 Kiro 中重新说“跑 Intent #1 的下一阶段”（后台排查时也可直接运行 `python3 tools/aidlc.py run 1 --timeout 45`） |
 | 现场网络不稳定 | 改用方案 B（纯回放）。所有回放页面可以提前截图，放进 PPT 备用 |
-| 需要讲清楚“AI 收到了什么指令” | `python3 tools/aidlc.py run 1 --dry-run` 会打印完整的 prompt 和计划执行的操作，不做任何修改 |
+| 需要讲清楚“AI 收到了什么指令” | 在 Kiro 中说“预览 Intent #1 下一阶段要发给 AI 的指令”，skill 会以 dry-run 方式打印完整的 prompt 和计划执行的操作，不做任何修改 |
 | bot 没有回复评论指令 | 打开仓库 Actions 页，查看 `AIDLC gate command` 是否在排队。GitHub Free 的 Actions 偶尔排队 10–30 秒，提前跟观众说明“稍等片刻” |
 
 ---
@@ -274,13 +275,13 @@ GitHub Projects 的优势是需求、文档、代码、审批、部署都在同�
 GitHub Enterprise Cloud 和 Copilot 是部署在海外的 SaaS 服务（GitHub 托管的 runner 和 Copilot 运行环境也在海外）。从中国大陆访问时的网络质量、跨境数据传输的合规要求，需要客户结合自身的合规政策评估，并以 GitHub 官方条款和客户法务意见为准，我们不对可用性做承诺。如果要部署到 AWS 中国区（北京 cn-north-1 / 宁夏 cn-northwest-1），建议在中国区自建 Actions runner 执行部署步骤，并预先验证 runner 与 GitHub 之间的网络连通性、到中国区 AWS 的身份认证方式（例如 OIDC 或访问密钥）。这部分建议放在 POC 中实测。
 
 **Q8. AI 生成的代码质量怎么保证？**
-有三层保障：第一，AI 必须为每条验收标准写测试，runner 在提交前会在本地跑一遍测试，失败的 PR 会以草稿形式提交；第二，CI 会在每个 PR 上再跑一次测试；第三，开发负责人做真实的 Review。这次演示中的鉴权风险就是在人工 Review 中发现的。客户环境还可以叠加 Copilot code review、代码扫描等工具作为初审。
+有三层保障：第一，AI 必须为每条验收标准写测试，skill 在提交前会在本地跑一遍测试，失败的 PR 会以草稿形式提交；第二，CI 会在每个 PR 上再跑一次测试；第三，开发负责人做真实的 Review。这次演示中的鉴权风险就是在人工 Review 中发现的。客户环境还可以叠加 Copilot code review、代码扫描等工具作为初审。
 
 **Q9. 业务人员需要学 Git 或 PR 吗？**
 不需要。业务人员只需要：用表单提交 Intent；阅读 AI 生成的文档（在 issue 的摘要评论里或 PR 页面中）；在 issue 下回复 `Q1: A` 回答问题、`/approve` 审批。PR 的合并由 bot 自动完成。
 
 **Q10. 能不能不用 Copilot，用其他 AI 工具？**
-可以。看板、Gate 和产物格式与具体 AI 工具无关，沙箱用的就是 Kiro CLI。AI 规则由同一个来源生成（Kiro steering、`AGENTS.md`、`copilot-instructions.md`），换工具时只需要调整 runner 调用 AI 的方式，以及仓库变量 `AIDLC_AI_AGENT`。
+可以。看板、Gate 和产物格式与具体 AI 工具无关，沙箱用的就是 Kiro CLI。AI 规则由同一个来源生成（Kiro steering、`AGENTS.md`、`copilot-instructions.md`），开发者入口 `aidlc-board` skill 遵循 Agent Skills 规范，Kiro 和 GitHub Copilot 都会加载同一个 skill；换工具时只需要切换仓库变量 `AIDLC_AI_AGENT`。
 
 ---
 
