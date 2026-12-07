@@ -15,7 +15,8 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import subprocess
+# 通过参数列表调用 gh / git / openssl / kiro-cli 等本机 CLI（不使用 shell=True）
+import subprocess  # nosec B404
 import sys
 import time
 from typing import Any
@@ -123,14 +124,34 @@ def _loads(text: str) -> Any:
         return text
 
 
-def run_gh(args: list[str], input_text: str | None = None, retries: int = 3) -> str:
-    """执行 gh 命令，返回 stdout；临时性错误自动重试（指数退避）。"""
-    if shutil.which("gh") is None:
+GH_TIMEOUT_S = 600  # 单次 gh 调用的超时（--paginate 大列表也足够）
+
+
+def gh_path() -> str:
+    """返回 gh 可执行文件的绝对路径（不经过 shell；找不到时退出）。"""
+    path = shutil.which("gh")
+    if path is None:
         fail("未找到 gh CLI，请先安装：https://cli.github.com/")
+    return path
+
+
+def run_gh(args: list[str], input_text: str | None = None, retries: int = 3) -> str:
+    """执行 gh 命令，返回 stdout；临时性错误自动重试（指数退避）。
+
+    参数以列表形式传给 subprocess（不使用 shell），请求体经 stdin 传入。
+    """
+    gh = gh_path()
     cmd_str = "gh " + " ".join(args)
     last: GhError | None = None
     for attempt in range(retries + 1):
-        p = subprocess.run(["gh", *args], input=input_text, capture_output=True, text=True)
+        try:
+            p = subprocess.run([gh, *args], input=input_text, capture_output=True, text=True,  # nosec B603
+                               timeout=GH_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            last = GhError(f"gh timed out after {GH_TIMEOUT_S}s", cmd=cmd_str)
+            if attempt < retries:
+                continue
+            raise last
         if p.returncode == 0:
             return p.stdout
         body = _loads(p.stdout)
@@ -154,7 +175,8 @@ class Api:
     """GitHub 访问入口。mode = live | dry-run | offline"""
 
     def __init__(self, mode: str = "live"):
-        assert mode in ("live", "dry-run", "offline")
+        if mode not in ("live", "dry-run", "offline"):
+            raise ValueError(f"unknown mode: {mode}")
         self.mode = mode
         self._scope_warned = False
         self._fake_seq = 0
@@ -262,13 +284,12 @@ class Api:
         if self.offline:
             info("offline 模式：跳过 gh 版本 / 认证检查")
             return
-        if shutil.which("gh") is None:
-            fail("未找到 gh CLI，请先安装：https://cli.github.com/")
-        ver = subprocess.run(["gh", "--version"], capture_output=True, text=True).stdout
+        gh = gh_path()
+        ver = subprocess.run([gh, "--version"], capture_output=True, text=True, timeout=60).stdout  # nosec B603
         m = re.search(r"gh version (\d+)\.(\d+)", ver)
         if m and (int(m.group(1)), int(m.group(2))) < (2, 48):
             warn(f"gh 版本过旧（{m.group(0)}），需要 >= 2.48（--slurp），建议 >= 2.106")
-        st = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+        st = subprocess.run([gh, "auth", "status"], capture_output=True, text=True, timeout=60)  # nosec B603
         text = st.stdout + st.stderr
         if st.returncode != 0 and "Logged in" not in text:
             fail("gh 未登录：请先运行 gh auth login")

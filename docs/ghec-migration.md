@@ -1,6 +1,6 @@
-# 迁移到客户 GitHub Enterprise Cloud（GHEC）
+# 迁移到企业 GitHub Enterprise Cloud（GHEC）
 
-> 目标：把沙箱（org `aidlc-demo-lab`，GitHub Free，AI = Kiro CLI）中验证过的 AI-DLC 看板，部署到客户的 GHEC 组织，AI 换成 GitHub Copilot。
+> 目标：把在沙箱 org（GitHub Free，AI = Kiro CLI）中验证过的 AI-DLC 看板，部署到你的 GitHub Enterprise Cloud（GHEC）组织，AI 换成 GitHub Copilot（也可以继续使用 Kiro CLI）。
 > 看板、Gate、产物格式都不需要修改，变化的只有“谁来生成产物和代码”以及几项组织级设置。
 > 涉及 Copilot 计费、功能是否 GA、区域可用性的内容，请以 GitHub 官方文档为准；文中标注“需试点验证”的地方，沙箱里没有实测。
 
@@ -20,14 +20,14 @@
 | 8 | **SSO 授权**：如果 org 启用了 SAML SSO，执行人的 `gh` 令牌必须获得 SSO 授权 | `gh auth login` 走浏览器流程时按提示 *Authorize*；或在 GitHub → Settings → Applications → Authorized OAuth Apps → GitHub CLI 中对该 org 授权。PAT 需要在 Settings → Developer settings → Tokens 中对 org 点 **Configure SSO → Authorize**。GitHub App 的安装令牌不需要 SSO 授权 |
 | 9 | 角色名单（职责分离） | 业务发起人、PO、架构师、开发负责人、发布负责人各 1 名以上。**同一个人不要同时承担业务侧（业务发起人/PO）和工程侧（架构师/开发负责人/发布负责人）的 Gate** |
 
-> 如果客户使用 **Enterprise Managed Users（EMU）** 或 **GHE.com 数据驻留**：runner 支持用 `AIDLC_GITHUB_API` 指定 API 地址，`gh` 支持 `GH_HOST`，但沙箱没有在这些环境中实测，**需试点验证**。
+> 如果企业使用 **Enterprise Managed Users（EMU）** 或 **GHE.com 数据驻留**：runner 支持用 `AIDLC_GITHUB_API` 指定 API 地址，`gh` 支持 `GH_HOST`，但沙箱没有在这些环境中实测，**需试点验证**。
 
 ## 2. 创建 GitHub App（AI 的身份，约 5 分钟，UI 操作）
 
 AI-DLC 要求“AI 产出、人审批”：runner 和 Actions 使用这个 App 的令牌，以 `<app-slug>[bot]` 的身份提交 commit、开 PR、评论、更新看板，并在文档 Gate 通过后合并产物 PR。
 
 1. Org → **Settings** → **Developer settings** → **GitHub Apps** → **New GitHub App**
-   - GitHub App name：全局唯一，例如 `aidlc-bot-<org>`（沙箱实际为 `aidlc-bot-demo-lab`）
+   - GitHub App name：全局唯一，例如 `aidlc-bot-<org>`
    - Homepage URL：任意内部地址
    - Webhook：取消勾选 **Active**（不需要 webhook）
    - Where can this GitHub App be installed：**Only on this account**
@@ -48,52 +48,54 @@ AI-DLC 要求“AI 产出、人审批”：runner 和 Actions 使用这个 App �
 
 ## 3. 部署步骤
 
-以下命令在本机执行；`<ORG>` 为客户 org，`<APP_ID>` 为上一步记下的 App ID。
+以下命令在本机执行；`<ORG>` 为企业 org，`<APP_ID>` 为上一步记下的 App ID。
 
 ### 3.1 准备代码与登录
 
 ```bash
-# 从交付包或沙箱获取两个仓库
-git clone https://github.com/aidlc-demo-lab/aidlc-platform.git
-git clone https://github.com/aidlc-demo-lab/aidlc-project-template.git
-cd aidlc-platform
+# 获取本 sample 仓库（platform/ 与 project-template/ 都在其中）
+git clone <this-sample-repo-url> sample-aidlc-github-projects
+cd sample-aidlc-github-projects/platform
 
 gh auth login                                    # 选择 GitHub.com，并完成 SSO 授权
 gh auth refresh -h github.com -s project,admin:org,repo,workflow
 python3 -m unittest discover -s tests            # 本地单元测试，不访问网络
-python3 bootstrap/sync_config.py --check         # 确认模板仓库中的配置副本与平台配置一致
+python3 bootstrap/sync_config.py --check         # 确认 ../project-template 中的配置副本与平台配置一致
 ```
 
-### 3.2 把模板仓库推送到客户 org（必须在 `setup_org.py` 之前）
+### 3.2 把模板仓库推送到企业 org（必须在 `setup_org.py` 之前）
 
 `setup_org.py` 会把模板 Project 关联到模板仓库，`new_project.py` 会从模板仓库生成新仓库，所以先推送模板仓库。
 
-```bash
-gh repo create <ORG>/aidlc-project-template --private --description "AI-DLC 项目模板"
-git -C ../aidlc-project-template remote set-url origin https://github.com/<ORG>/aidlc-project-template.git
-git -C ../aidlc-project-template push -u origin main
-gh repo edit <ORG>/aidlc-project-template --template          # 标记为模板仓库
+本 sample 仓库中的 `project-template/` 目录需要**单独**作为一个仓库推送（GitHub 的 template repository 以整个仓库为模板，不能指定子目录）。`bootstrap/publish_template.sh` 会打印完整命令（只打印，不执行），核心步骤如下：
 
-# 平台仓库也推送一份，作为配置的单一事实来源（建议）
-gh repo create <ORG>/aidlc-platform --private --description "AI-DLC 平台配置与 bootstrap"
-git remote set-url origin https://github.com/<ORG>/aidlc-platform.git
-git push -u origin main
+```bash
+bash bootstrap/publish_template.sh <ORG> --private     # 打印命令，确认后逐条复制执行
+
+# 打印内容大致为：
+WORK=$(mktemp -d)
+git -C .. archive --format=tar HEAD:project-template | tar -x -C "$WORK"   # 只导出已提交的文件
+cd "$WORK" && git init -b main && git add -A && git commit -m "Initial AI-DLC project template"
+gh repo create <ORG>/aidlc-project-template --private --source . --push --description "AI-DLC 项目模板"
+gh repo edit <ORG>/aidlc-project-template --template          # 标记为模板仓库
 ```
 
-> 模板仓库 `.github/CODEOWNERS` 中写的是沙箱 org 名 `aidlc-demo-lab`，**不需要手工修改**：`new_project.py` 在新仓库中会自动替换为实际 org。
+> 平台目录（`platform/`）在管理员本机运行即可。建议把整个 sample 仓库（或只把 `platform/`）作为内部仓库托管，作为配置的单一事实来源，并对它启用“至少 1 个批准”的 ruleset。
+
+> 模板仓库 `.github/CODEOWNERS` 中写的是占位 org `your-org`，**不需要手工修改**：`new_project.py` 在新仓库中会自动替换为实际 org。
 
 ### 3.3 一次性初始化 org
 
 ```bash
 # 1) 准备角色名单（职责分离）
-cp env/sandbox.json env/<customer>.json
-#    编辑 env/<customer>.json，把 org 和 teams 下的成员换成客户的 GitHub 账号，例如：
+cp env/members.example.json env/<your-team>.json
+#    编辑 env/<your-team>.json，把 org 和 teams 下的成员换成企业的 GitHub 账号，例如：
 #    {"org": "<ORG>", "teams": {"business": ["biz-a"], "po": ["po-a"], "architects": ["arch-a"],
 #                               "dev_leads": ["dev-a"], "release": ["rel-a"]}}
 
 # 2) 先演练，再执行
-python3 bootstrap/setup_org.py --org <ORG> --members-file env/<customer>.json --dry-run
-python3 bootstrap/setup_org.py --org <ORG> --members-file env/<customer>.json
+python3 bootstrap/setup_org.py --org <ORG> --members-file env/<your-team>.json --dry-run
+python3 bootstrap/setup_org.py --org <ORG> --members-file env/<your-team>.json
 ```
 
 脚本会创建 5 个 Issue Types、5 个 AI-DLC teams 及成员、模板 Project「AI-DLC 项目模板」（字段、5 个视图、删除已启用的内置 workflows、标记为模板）。GitHub 创建 team 时会把执行人自动加为 maintainer；成员文件中没有列出执行人时，脚本会把执行人移出（保证职责分离）。
@@ -119,10 +121,10 @@ python3 bootstrap/new_project.py --org <ORG> --repo <repo-name> --title "<项目
   --visibility private --ai-agent Copilot --prevent-self-review
 ```
 
-- `--visibility private`（或 `internal`）：GHEC 上 private 仓库支持 rulesets 和 environment required reviewers。沙箱用 public 仓库只是因为 GitHub Free 的限制。
+- `--visibility private`（或 `internal`）：GHEC 上 private 仓库支持 rulesets 和 environment required reviewers。参考运行用 public 仓库只是因为 GitHub Free 的限制。
 - `--ai-agent Copilot`：仓库变量 `AIDLC_AI_AGENT=Copilot`，新卡片的 `AI Agent` 字段显示 Copilot。
-- `--prevent-self-review`：`production` 环境禁止触发部署的人自己审批。沙箱中演示者同时是开发负责人和发布负责人，所以没有开启。
-- 脚本可以重复执行：已存在的资源会跳过或按配置补齐，适合处理“中途失败”的情况。沙箱实测耗时 68 秒。
+- `--prevent-self-review`：`production` 环境禁止触发部署的人自己审批。参考运行中演示者同时是开发负责人和发布负责人，所以没有开启。
+- 脚本可以重复执行：已存在的资源会跳过或按配置补齐，适合处理“中途失败”的情况。参考运行实测耗时约 1 分钟。
 
 ### 3.7 项目仓库的补充设置（UI，约 3 分钟）
 
@@ -131,8 +133,8 @@ bootstrap 没有自动配置以下几项，在新仓库中手工设置：
 1. **自动请求 Copilot code review**：仓库 → Settings → Rules → Rulesets → `aidlc-default-branch` → 勾选 **Automatically request Copilot code review**（可同时勾选 *Review new pushes*）→ Save。
    **不要**开启 “Allow Copilot approvals to count toward merge requirements”，人工批准才是代码 Gate。
 2. **把 CI 设为必需检查（建议）**：同一个 ruleset → 勾选 **Require status checks to pass** → 添加 `pytest`（来自 `ci.yml`）。当前 bootstrap 创建的 ruleset 只要求 1 个人工批准（含 Code Owners），没有强制 CI 通过。
-3. **Copilot 开的 PR 能否自动运行 Actions**：默认情况下，Copilot cloud agent 开的 PR 触发的 workflows 需要有写权限的人点 **Approve and run workflows**，`code-pr.yml` 在此之前不会把 Unit 推进到「👤 代码评审」。是否放开这一限制，请按 GitHub 官方文档和客户安全要求决定（**需试点验证**）。
-4. （可选）**Copilot cloud agent 的运行环境**：AI 写代码时需要安装 `requirements.txt` 中的依赖。如果客户启用了 Copilot 防火墙或使用私有包仓库，按需添加 `.github/workflows/copilot-setup-steps.yml` 或放行包仓库域名（**需试点验证**）。
+3. **Copilot 开的 PR 能否自动运行 Actions**：默认情况下，Copilot cloud agent 开的 PR 触发的 workflows 需要有写权限的人点 **Approve and run workflows**，`code-pr.yml` 在此之前不会把 Unit 推进到「👤 代码评审」。是否放开这一限制，请按 GitHub 官方文档和企业安全要求决定（**需试点验证**）。
+4. （可选）**Copilot cloud agent 的运行环境**：AI 写代码时需要安装 `requirements.txt` 中的依赖。如果企业启用了 Copilot 防火墙或使用私有包仓库，按需添加 `.github/workflows/copilot-setup-steps.yml` 或放行包仓库域名（**需试点验证**）。
 
 ### 3.8 开发人员本机
 
@@ -181,11 +183,11 @@ Copilot：开代码 PR ──► code-pr.yml：Unit → 👤 代码评审；rule
 | 2 | 职责分离 | 非对应 team 的成员 `/approve` 被 bot 拒绝；设计 Gate 必须架构师和 PO 都批准 |
 | 3 | Copilot 文档阶段 | `run` → Copilot 开 PR → `finalize` → `/approve` → PR 被 App 合并（分支为 `copilot/...` 时也能找到） |
 | 4 | Copilot 代码阶段 | Copilot PR 包含 `AIDLC-Unit` 和 `Closes` 标记；`code-pr.yml` 推进 Unit；Copilot code review 被自动请求 |
-| 5 | Copilot PR 上的 Actions | 是否需要人工 “Approve and run workflows”；客户能否接受这个额外步骤 |
+| 5 | Copilot PR 上的 Actions | 是否需要人工 “Approve and run workflows”；团队能否接受这个额外步骤 |
 | 6 | 修订轮次 | `/changes` 之后重新运行 `run`，Copilot 能否读到修改意见并更新原 PR |
 | 7 | 独立审查 | 指派 Copilot 的人能否批准该 PR；ruleset 的 “unattributed Copilot PR 需要额外批准” 是否影响流程 |
 | 8 | 上线审批 | `--prevent-self-review` 生效；发布负责人审批后看板进入「📈 运行反馈」 |
-| 9 | 网络与合规 | 从客户办公网络访问 GitHub 和 Copilot 的稳定性；如需部署到 AWS 中国区，自建 runner 到 GitHub 和到中国区 AWS 的连通性与认证方式 |
+| 9 | 网络与合规 | 从企业办公网络访问 GitHub 和 Copilot 的稳定性；如需部署到 AWS 中国区，自建 runner 到 GitHub 和到中国区 AWS 的连通性与认证方式 |
 | 10 | 计费 | 一个完整 Intent（3 个文档阶段 + N 个 Unit）消耗的 premium requests 和 Actions 时长，按官网口径估算月度费用 |
 
 ## 6. 回滚
@@ -195,26 +197,26 @@ Copilot：开代码 PR ──► code-pr.yml：Unit → 👤 代码评审；rule
 | 场景 | 操作 |
 |---|---|
 | Copilot 效果不理想，先改为人工开发 | `gh variable set AIDLC_AI_AGENT --repo <ORG>/<repo> --body Human`；此后不再运行 runner 的代码阶段，开发人员自己写代码、开 PR（PR 描述包含 `AIDLC-Unit: #M` 和 `Closes #M`），看板和 Gate 不变 |
-| 配置修改有问题 | 在 `aidlc-platform` 中 `git revert` 对应提交 → `python3 bootstrap/sync_config.py` → 按 `playbook.md` 第 8 节重新同步。注意：脚本默认不删除线上多出的选项 |
+| 配置修改有问题 | 在平台仓库（`platform/`）中 `git revert` 对应提交 → `python3 bootstrap/sync_config.py` → 按 `playbook.md` 第 8 节重新同步。注意：脚本默认不删除线上多出的选项 |
 | 暂停某个项目的自动化 | `gh workflow disable "AIDLC gate command" --repo <ORG>/<repo>`（`AIDLC intake`、`AIDLC code PR`、`AIDLC deploy` 同理）；看板保留，可以手工维护 |
 | 完全撤除 | 1）归档仓库：`gh repo archive <ORG>/<repo> --yes`；2）删除或关闭 Project：`gh project close <N> --owner <ORG>`（或 `gh project delete`，不可恢复）；3）卸载 App：Org → Settings → GitHub Apps → Configure → Uninstall；4）删除 org 凭据：`gh secret delete AIDLC_APP_PRIVATE_KEY --org <ORG>`、`gh variable delete AIDLC_APP_ID --org <ORG>`；5）按需删除 5 个 `aidlc-*` teams 和 Issue Types（Issue Types 被 issue 使用时，删除前请确认影响） |
 
 回滚不影响已经合并进仓库的代码和文档，审批记录保留在 issue 评论和 PR 中。
 
-## 7. 沙箱 vs 客户环境差异
+## 7. 沙箱 vs 企业环境差异
 
-| 维度 | 沙箱（已跑通） | 客户 GHEC | 迁移时要做什么 |
+| 维度 | 沙箱（已跑通） | 企业 GHEC | 迁移时要做什么 |
 |---|---|---|---|
-| GitHub 套餐 | GitHub Free，org `aidlc-demo-lab` | GitHub Enterprise Cloud | — |
+| GitHub 套餐 | GitHub Free 沙箱 org | GitHub Enterprise Cloud | — |
 | 仓库可见性 | public（Free 下 private 仓库不支持 rulesets / 环境审批） | private 或 internal | `new_project.py --visibility private` |
 | AI 工具 | Kiro CLI，在开发者本机运行 | Copilot cloud agent，在 GitHub 托管环境中运行 | `--ai-agent Copilot`；runner `run` + `finalize` |
 | AI 规则文件 | `.kiro/steering/aidlc.md` | `AGENTS.md`、`.github/copilot-instructions.md` | 同源生成，已包含在模板中，无需改动 |
-| AI 身份 | App `aidlc-bot-demo-lab[bot]` 署名 commit 和 PR | 文档和代码 PR 的作者是 Copilot；评论、看板更新、合并仍由客户的 App 完成 | 创建客户自己的 App（第 2 节） |
+| AI 身份 | App `aidlc-bot-<sandbox-org>[bot]` 署名 commit 和 PR | 文档和代码 PR 的作者是 Copilot；评论、看板更新、合并仍由企业的 App 完成 | 创建企业自己的 App（第 2 节） |
 | AI 代码初审 | 无（只有人工 Review） | Copilot code review，由 ruleset 自动请求 | 第 3.7 节第 1 步 |
-| 角色账号 | 2 个账号扮演 5 个角色（`epiphany97` = 业务发起人 + PO；`lwjepiphany-maker` = 架构师 + 开发负责人 + 发布负责人） | 每个角色由真实人员担任，建议每个 team 至少 2 人 | `env/<customer>.json` |
+| 角色账号 | 2 个账号扮演 5 个角色（`<business-user>` = 业务发起人 + PO；`<engineering-user>` = 架构师 + 开发负责人 + 发布负责人） | 每个角色由真实人员担任，建议每个 team 至少 2 人 | `env/<your-team>.json` |
 | 发布自审 | 允许（演示者同时是开发和发布） | 建议禁止 | `--prevent-self-review` |
 | CI 必需检查 | 未设置 | 建议设置 `pytest` 为必需检查 | 第 3.7 节第 2 步 |
 | 部署 | 模拟部署（启动应用 + `/health` 冒烟测试） | 真实部署到 AWS | 替换 `deploy.yml` 中的 deploy job（例如使用 `aws-actions/configure-aws-credentials` 加 ECS/Lambda 部署）；部署到 AWS 中国区时考虑自建 runner |
-| 推送方式 | 默认由 runner 推送；有 pre-push 合规检查时用手动推送模式 | Copilot 路径由 Copilot 推送；本地 AI 路径按客户规范 | 按需使用 `--manual-push` / `publish` |
+| 推送方式 | 默认由 runner 推送；有 pre-push 合规检查时用手动推送模式 | Copilot 路径由 Copilot 推送；本地 AI 路径按企业规范 | 按需使用 `--manual-push` / `publish` |
 | SSO | 无 | 通常启用 SAML SSO 或 EMU | 对 `gh` 令牌做 SSO 授权（第 1 节第 8 项） |
 | 计费 | Free 计划下 public 仓库的 Actions 免费 | Copilot 席位、premium requests、Actions 时长 | 按 GitHub 官网口径评估，第 5 节第 10 项 |

@@ -49,7 +49,7 @@ def template_project_checklist(cfg: dict, org: str, project_url: str) -> str:
         f"   [ ] 推荐模板：https://github.com/organizations/{org}/settings/projects → Templates → 把「{_title(cfg)}」加入推荐（最多 6 个，只能 UI 配）",
         f"   [ ] Issue Types：https://github.com/organizations/{org}/settings/issue-types 确认 "
         + " / ".join(t["name"] for t in cfg["issue_types"]) + " 已启用（如脚本提示 API 不可用则在此手工创建）",
-        "   [ ] 被邀请的成员（如 epiphany97）需在邮件/通知中接受 org 邀请；接受前 team 成员状态为 pending，/approve 会被拒绝",
+        "   [ ] 被邀请的成员需在邮件/通知中接受 org 邀请；接受前 team 成员状态为 pending，/approve 会被拒绝",
         "   [ ] 创建并安装 GitHub App `aidlc-bot`（Org Projects RW、Members R；repo Contents/Issues/Pull requests RW、Metadata R），",
         "       安装到 All repositories，然后运行 bootstrap/setup_app_secrets.py",
         "",

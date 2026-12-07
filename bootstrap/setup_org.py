@@ -2,8 +2,9 @@
 """一次性 org 初始化：Issue Types、Teams（及成员）、模板 Project「AI-DLC 项目模板」。
 
 用法：
-  python3 bootstrap/setup_org.py --org aidlc-demo-lab --members-file env/sandbox.json --dry-run
-  python3 bootstrap/setup_org.py --org aidlc-demo-lab --members-file env/sandbox.json
+  python3 bootstrap/setup_org.py --org <your-org> --members-file env/<your-team>.json --dry-run
+  python3 bootstrap/setup_org.py --org <your-org> --members-file env/<your-team>.json
+  （成员文件格式见 env/members.example.json）
 
 需要令牌 scope：project、admin:org（gh auth refresh -h github.com -s project,admin:org）。
 可重复执行：已存在的资源会被跳过或按 config 补齐。
@@ -30,7 +31,7 @@ from gh import (Api, GhError, add_mode_args, api_from_args, done, fail, info,  #
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="AI-DLC：一次性初始化 GitHub org（Issue Types / Teams / 模板 Project）")
     p.add_argument("--org", required=True, help="GitHub org login")
-    p.add_argument("--members-file", help='成员文件，如 env/sandbox.json：{"teams": {"business": ["user"], ...}}')
+    p.add_argument("--members-file", help='成员文件，格式见 env/members.example.json：{"teams": {"business": ["user"], ...}}')
     p.add_argument("--config", help="配置文件路径（默认 config/aidlc.config.json）")
     p.add_argument("--template-title", help="模板 Project 标题（默认取 config.project_template.title 或「AI-DLC 项目模板」）")
     p.add_argument("--template-repo", help="把模板 Project 关联到该模板仓库（默认 aidlc-project-template，不存在则跳过）")

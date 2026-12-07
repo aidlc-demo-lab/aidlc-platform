@@ -17,7 +17,7 @@ def run(*args):
 
 class OfflineDryRunTest(unittest.TestCase):
     def test_setup_org(self):
-        code, out = run(BOOT / "setup_org.py", "--org", "acme", "--members-file", _path.ROOT / "env/sandbox.json",
+        code, out = run(BOOT / "setup_org.py", "--org", "acme", "--members-file", _path.ROOT / "env/members.example.json",
                         "--offline")
         self.assertEqual(code, 0, out)
         for s in ("创建 Issue Type `Intent`", "创建 Team `aidlc-release`", "创建 org Project「AI-DLC 项目模板」",
@@ -45,7 +45,9 @@ class OfflineDryRunTest(unittest.TestCase):
 
     def test_setup_app_secrets(self):
         with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as f:
-            f.write("-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\n")
+            # 假的 PEM 结构（不是真实私钥）；运行时拼接，避免被密钥扫描器误报
+            kind = "RSA " + "PRIVATE KEY"
+            f.write(f"-----BEGIN {kind}-----\nAAAA\n-----END {kind}-----\n")
         code, out = run(BOOT / "setup_app_secrets.py", "--org", "acme", "--app-id", "42", "--key-file", f.name,
                         "--offline")
         Path(f.name).unlink()
@@ -74,6 +76,14 @@ class OfflineDryRunTest(unittest.TestCase):
             self.assertEqual(code, 0, out)
             code, out = run(BOOT / "sync_config.py", "--target", d)
             self.assertIn("[跳过]", out)
+
+    def test_sync_config_default_target_is_sibling_project_template(self):
+        """sample monorepo 布局：platform/ 与 project-template/ 同级，默认 --check 应通过。"""
+        if not (_path.ROOT.parent / "project-template").is_dir():
+            self.skipTest("不在 sample monorepo 布局中")
+        code, out = run(BOOT / "sync_config.py", "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("project-template", out)
 
     def test_export_from_file(self):
         import json

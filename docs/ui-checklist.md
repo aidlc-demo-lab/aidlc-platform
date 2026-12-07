@@ -4,9 +4,9 @@
 > **只需要在模板 Project「AI-DLC 项目模板」上做一次**：`new_project.py` 通过复制模板来创建新项目，视图配置会随之带过去。新项目创建后按第 5 节抽查即可。
 > GitHub 的界面文字偶尔会调整，如果菜单名称与本文略有不同，以页面实际显示为准。
 
-沙箱地址（客户环境把 `aidlc-demo-lab` 换成实际 org）：
-- 模板 Project：https://github.com/orgs/aidlc-demo-lab/projects/1
-- org 设置：https://github.com/organizations/aidlc-demo-lab/settings
+常用地址（`<ORG>` 换成你的 org，`<N>` 换成 `setup_org.py` 输出的模板 Project 编号）：
+- 模板 Project：`https://github.com/orgs/<ORG>/projects/<N>`
+- org 设置：`https://github.com/organizations/<ORG>/settings`
 
 术语：**视图菜单** = 视图标签（如「② AI-DLC 流程板」）右侧的 ▾ 下拉箭头。视图修改后标签上会出现一个圆点，需要在视图菜单中点 **Save changes**，否则只有你自己能看到修改。
 
@@ -68,11 +68,11 @@
   gh api graphql -f query='{organization(login:"<ORG>"){projectV2(number:<N>){title workflows(first:50){nodes{name enabled}}}}}' \
     --jq '.data.organization.projectV2 | .title, (.workflows.nodes[] | "\(.enabled)\t\(.name)")'
   ```
-  所有行都应为 `false`。沙箱 Project #4（优惠券中心）的实测结果：5 个内置 workflow 全部为 `false`。
+  所有行都应为 `false`。参考运行中新建项目 Project 的实测结果：5 个内置 workflow 全部为 `false`。
 
 ## 4. GitHub App（如尚未创建）
 
-创建和权限配置见 [`playbook.md` 第 9.2 节](playbook.md#92-github-app创建一次)，客户环境见 [`ghec-migration.md`](ghec-migration.md)。
+创建和权限配置见 [`playbook.md` 第 9.2 节](playbook.md#92-github-app创建一次)，GHEC 环境见 [`ghec-migration.md`](ghec-migration.md)。
 
 ## 5. 每个新项目创建后抽查（约 1 分钟）
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """导出线上 Project 的字段/选项/视图/内置 workflows 为 JSON，并可与 config 比对。
 
-用途：客户在 UI 里调整了看板（加选项、改颜色、改视图），用它把改动“抓回” config。
+用途：管理员在 UI 里调整了看板（加选项、改颜色、改视图），用它把改动“抓回” config。
 用法：
-  python3 bootstrap/export_project.py --org aidlc-demo-lab --number 3 [--out project-3.json] [--compare]
+  python3 bootstrap/export_project.py --org <your-org> --number 3 [--out project-3.json] [--compare]
 只读，需 scope read:project（或 project）。
 """
 

@@ -117,10 +117,10 @@ class OrgRepoPayloadTest(unittest.TestCase):
         self.assertEqual(plan, {"po": ["a", "b"]})
         self.assertEqual(len(errors), 2)
 
-    def test_sandbox_members_file_separation_of_duties(self):
+    def test_example_members_file_separation_of_duties(self):
         import json
         cfg = C.load_config()
-        mf = json.loads((_path.ROOT / "env" / "sandbox.json").read_text(encoding="utf-8"))
+        mf = json.loads((_path.ROOT / "env" / "members.example.json").read_text(encoding="utf-8"))
         plan, errors = P.members_plan(mf, cfg)
         self.assertEqual(errors, [])
         business_side = set(plan["business"]) | set(plan["po"])
@@ -171,11 +171,25 @@ class OrgRepoPayloadTest(unittest.TestCase):
         self.assertFalse(P.environment_matches(None, [42], False))
 
     def test_rewrite_codeowners(self):
-        text = "aidlc-docs/**/ideation/ @aidlc-demo-lab/aidlc-business\n* @aidlc-demo-lab/aidlc-dev-leads\n"
-        out = P.rewrite_codeowners(text, "aidlc-demo-lab", "acme")
+        text = "aidlc-docs/**/ideation/ @your-org/aidlc-business\n* @your-org/aidlc-dev-leads\n"
+        out = P.rewrite_codeowners(text, "your-org", "acme")
         self.assertEqual(out.count("@acme/"), 2)
-        self.assertNotIn("aidlc-demo-lab", out)
-        self.assertEqual(P.rewrite_codeowners(text, "aidlc-demo-lab", "AIDLC-demo-lab"), text)
+        self.assertNotIn("your-org", out)
+        self.assertEqual(P.rewrite_codeowners(text, "your-org", "YOUR-ORG"), text)
+
+    def test_template_codeowners_placeholder_is_fully_replaced(self):
+        """project-template/.github/CODEOWNERS 只使用 new_project.py 认识的占位 org。"""
+        import re
+        import new_project as NP
+        path = _path.ROOT.parent / "project-template" / ".github" / "CODEOWNERS"
+        if not path.is_file():
+            self.skipTest("不在 sample monorepo 布局中")
+        text = path.read_text(encoding="utf-8")
+        owners = {m.group(1) for m in re.finditer(r"@([A-Za-z0-9-]+)/", text)}
+        self.assertEqual(owners, {NP.SOURCE_ORG_IN_TEMPLATE})
+        out = P.rewrite_codeowners(text, NP.SOURCE_ORG_IN_TEMPLATE, "acme")
+        self.assertNotIn(f"@{NP.SOURCE_ORG_IN_TEMPLATE}/", out)
+        self.assertGreaterEqual(out.count("@acme/"), 5)
 
 
 FIXTURE = {

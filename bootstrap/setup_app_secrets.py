@@ -2,7 +2,7 @@
 """设置 org 级 GitHub App 凭据：变量 AIDLC_APP_ID、密钥 AIDLC_APP_PRIVATE_KEY（visibility = all）。
 
 用法：
-  python3 bootstrap/setup_app_secrets.py --org aidlc-demo-lab --app-id 123456 --key-file ~/Downloads/aidlc-bot.pem --dry-run
+  python3 bootstrap/setup_app_secrets.py --org <your-org> --app-id <APP_ID> --key-file <path/to/app-private-key.pem> --dry-run
 
 密钥加密由 `gh secret set` 完成（libsodium sealed box，标准库无法实现），私钥内容通过 stdin 传入，不出现在命令行。
 需要 scope：admin:org。
@@ -20,13 +20,14 @@ from gh import (GhError, add_mode_args, api_from_args, done, fail, info,  # noqa
                 print_warning_summary, skip, step, warn)
 
 VAR_NAME = "AIDLC_APP_ID"
-SECRET_NAME = "AIDLC_APP_PRIVATE_KEY"
+# 下面是 org 级 Actions 密钥的“名称”，不是密钥值
+SECRET_NAME = "AIDLC_APP_PRIVATE_KEY"  # nosec B105
 
 
 def validate_key(text: str) -> str | None:
     t = text.strip()
     if not t.startswith("-----BEGIN") or "PRIVATE KEY-----" not in t or "-----END" not in t:
-        return "不是 PEM 格式的私钥（应以 -----BEGIN RSA PRIVATE KEY----- 开头）"
+        return "不是 PEM 格式的私钥（GitHub App 私钥文件应以 -----BEGIN 开头、包含 PRIVATE KEY 标记）"
     return None
 
 
@@ -86,7 +87,7 @@ def main(argv=None) -> int:
         except GhError as e:
             warn(f"无法检查 App 安装情况（{e}）")
 
-    print("\n提示：Actions 中用 actions/create-github-app-token@v1，"
+    print("\n提示：Actions 中用 actions/create-github-app-token（模板仓库 workflows 已按 commit SHA 固定版本），"
           "app-id: ${{ vars.AIDLC_APP_ID }}，private-key: ${{ secrets.AIDLC_APP_PRIVATE_KEY }}，"
           "owner: ${{ github.repository_owner }}")
     print("如已有项目仓库在设置 App 之前创建，请重跑 new_project.py，以便把 App 加入 ruleset bypass。")

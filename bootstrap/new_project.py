@@ -2,10 +2,14 @@
 """一条命令新建一个 AI-DLC 项目：仓库（来自模板仓库）+ Project（复制模板 Project）+ 权限/规则/环境。
 
 用法：
-  python3 bootstrap/new_project.py --org aidlc-demo-lab --repo loyalty-points --title "会员积分系统" --dry-run
-  python3 bootstrap/new_project.py --org aidlc-demo-lab --repo loyalty-points --title "会员积分系统"
+  python3 bootstrap/new_project.py --org <your-org> --repo loyalty-points --title "会员积分系统" --dry-run
+  python3 bootstrap/new_project.py --org <your-org> --repo loyalty-points --title "会员积分系统"
 
-前置：已运行 setup_org.py（teams、模板 Project）与 setup_app_secrets.py（AIDLC_APP_ID / AIDLC_APP_PRIVATE_KEY）。
+前置：
+  1. 本 sample 仓库中的 project-template/ 目录已作为一个独立仓库推送到 <your-org>/aidlc-project-template，
+     并在 Settings 中勾选 Template repository（命令见 bootstrap/publish_template.sh，它只打印命令）。
+     仓库名不同时用 --template-repo 指定。
+  2. 已运行 setup_org.py（teams、模板 Project）与 setup_app_secrets.py（AIDLC_APP_ID / AIDLC_APP_PRIVATE_KEY）。
 可重复执行：已存在的仓库/Project/标签/规则会被跳过或按 config 更新。
 """
 
@@ -27,7 +31,7 @@ import project_ops as PO  # noqa: E402
 from gh import (Api, GhError, add_mode_args, api_from_args, done, fail, info,  # noqa: E402
                 print_warning_summary, skip, step, warn)
 
-SOURCE_ORG_IN_TEMPLATE = "aidlc-demo-lab"  # 模板仓库 CODEOWNERS 中写死的 org
+SOURCE_ORG_IN_TEMPLATE = "your-org"  # 模板仓库 CODEOWNERS 中的占位 org（@your-org/<team>），新仓库中替换为实际 org
 
 
 def parse_args(argv=None):
@@ -35,7 +39,8 @@ def parse_args(argv=None):
     p.add_argument("--org", required=True)
     p.add_argument("--repo", required=True, help="新仓库名，如 loyalty-points")
     p.add_argument("--title", required=True, help="Project 标题，如「会员积分系统」")
-    p.add_argument("--template-repo", help="模板仓库名（默认 aidlc-project-template）")
+    p.add_argument("--template-repo", help="<org> 下的模板仓库名（默认 aidlc-project-template）。"
+                   "模板仓库 = 把本 sample 的 project-template/ 目录单独推送为一个 GitHub template repository")
     p.add_argument("--template-project", help="模板 Project 标题（默认「AI-DLC 项目模板」）")
     p.add_argument("--visibility", choices=["public", "private", "internal"], default="public",
                    help="仓库可见性（GitHub Free 下 private 仓库不支持 rulesets / 环境审批，默认 public）")

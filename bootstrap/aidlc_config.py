@@ -12,9 +12,11 @@ DEFAULT_CONFIG_PATH = PLATFORM_ROOT / "config" / "aidlc.config.json"
 TEMPLATE_COPY_RELPATH = Path(".github") / "aidlc" / "aidlc.config.json"
 
 DEFAULT_TEMPLATE_PROJECT_TITLE = "AI-DLC 项目模板"
-DEFAULT_TEMPLATE_REPO = "aidlc-project-template"
+DEFAULT_TEMPLATE_REPO = "aidlc-project-template"  # 模板仓库在 GitHub 上的仓库名（由 project-template/ 推送而来）
+# 本 sample 仓库中模板仓库源码的本地目录（sync_config.py 的默认目标）
+DEFAULT_TEMPLATE_DIR = PLATFORM_ROOT.parent / "project-template"
 
-# Projects v2 限制（research/02 §1.1、§1.4）
+# Projects v2 限制（见 GitHub 文档 About Projects / Issue types 的限额说明）
 MAX_FIELDS = 50
 MAX_OPTIONS = 50
 MAX_ISSUE_TYPES = 25
@@ -39,7 +41,7 @@ BUILTIN_FIELDS: dict[str, str] = {
     "Tracks": "TRACKS",
     "Tracked by": "TRACKED_BY",
 }
-# REST views 文档：不能用于 group_by / vertical_group_by；research §1.2：Labels 也不能分组
+# REST views 文档：这些字段不能用于 group_by / vertical_group_by；实测 Labels 也不能分组
 UNGROUPABLE = {"Title", "Reviewers", "Linked pull requests", "Sub-issues progress", "Tracked by", "Tracks", "Labels"}
 
 _HEX6 = re.compile(r"^[0-9a-fA-F]{6}$")

@@ -107,7 +107,7 @@ class LiveSchemaTest(unittest.TestCase):
     def test_read_queries_validate(self):
         api = gh.Api("live")
         for q, v in ((PO.Q_PROJECT, {"org": "github", "number": 4247}),
-                     (PO.Q_FIND_PROJECTS, {"org": "aidlc-demo-lab", "after": None}),
+                     (PO.Q_FIND_PROJECTS, {"org": "github", "after": None}),
                      (PO.Q_WORKFLOWS, {"org": "github", "number": 4247})):
             try:
                 api.graphql_raw(q, v)

@@ -2,7 +2,7 @@
 """校验 config/aidlc.config.json，并复制到模板仓库的 .github/aidlc/aidlc.config.json。
 
 用法：
-  python3 bootstrap/sync_config.py                       # 校验 + 复制到 ../aidlc-project-template
+  python3 bootstrap/sync_config.py                       # 校验 + 复制到 ../project-template（本 sample 仓库中的模板源码）
   python3 bootstrap/sync_config.py --target /path/to/repo # 指定任意仓库工作目录（如已存在的项目仓库）
   python3 bootstrap/sync_config.py --check                # 只检查副本是否一致（CI 用，不一致返回 1）
   python3 bootstrap/sync_config.py --validate-only
@@ -24,7 +24,7 @@ import aidlc_config as C  # noqa: E402
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="AI-DLC：校验并同步配置到模板仓库")
     p.add_argument("--config", help="配置文件（默认 config/aidlc.config.json）")
-    p.add_argument("--target", help="目标仓库根目录（默认 ../aidlc-project-template）")
+    p.add_argument("--target", help="目标仓库根目录（默认 ../project-template）")
     p.add_argument("--check", action="store_true", help="只检查目标副本是否与平台配置一致")
     p.add_argument("--validate-only", action="store_true")
     p.add_argument("--dry-run", action="store_true", help="只打印将要写入的文件")
@@ -48,7 +48,7 @@ def main(argv=None) -> int:
     if args.validate_only:
         return 0
 
-    target_root = Path(args.target) if args.target else C.PLATFORM_ROOT.parent / C.DEFAULT_TEMPLATE_REPO
+    target_root = Path(args.target) if args.target else C.DEFAULT_TEMPLATE_DIR
     dest = target_root / C.TEMPLATE_COPY_RELPATH
     data = src.read_bytes()
 

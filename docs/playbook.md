@@ -2,9 +2,10 @@
 
 > 适用对象：业务发起人、PO、架构师、开发负责人、发布负责人、平台管理员
 > 基线：AI-DLC 方法论（Ideation → Inception → Construction → Operation），关键节点按 `awslabs/aidlc-workflows` v2.11.5
-> 配置单一事实来源：`config/aidlc.config.json`（看板列、字段、视图、Gate 规则都由它定义）
-> 本手册已按沙箱（org `aidlc-demo-lab`）端到端实跑的结果更新。实跑中发现并修复的问题见第 10 节。
-> 相关文档：[演示剧本](demo-runbook.md) · [UI 手工步骤清单](ui-checklist.md) · [迁移到客户 GHEC](ghec-migration.md)
+> 配置单一事实来源：[`platform/config/aidlc.config.json`](../platform/config/aidlc.config.json)（看板列、字段、视图、Gate 规则都由它定义）
+> 本手册已按一个 GitHub Free 沙箱 org 中端到端实跑（下文称“参考运行”）的结果更新。文中出现的 issue / PR 编号均指参考运行中的编号，仅作示例。实跑中发现并修复的问题见第 10 节。
+> 目录约定：下文的 `bootstrap/...`、`config/...`、`env/...` 命令在本 sample 仓库的 `platform/` 目录下执行；`tools/...` 命令在项目仓库（由 `project-template/` 生成）中执行。
+> 相关文档：[演示剧本](demo-runbook.md) · [UI 手工步骤清单](ui-checklist.md) · [迁移到企业 GHEC](ghec-migration.md)
 
 ---
 
@@ -25,16 +26,16 @@
 
 ## 2. 角色与团队
 
-| 角色 | GitHub Team | 负责的 Gate | 怎么审批 | 沙箱成员 |
+| 角色 | GitHub Team | 负责的 Gate | 怎么审批 | 示例成员（`env/members.example.json`） |
 |---|---|---|---|---|
-| 业务发起人 | `aidlc-business` | 👤 Go/No-Go、📈 运行反馈（验收） | Intent 上评论 `/approve` `/reject` `/changes`、`/done` | `epiphany97` |
-| PO | `aidlc-po` | 👤 需求评审、👤 设计&Bolt评审（与架构师共同） | Intent 上评论 `/approve` `/changes` | `epiphany97` |
-| 架构师 | `aidlc-architects` | 👤 设计&Bolt评审（与 PO 共同）；`.github/` 下平台变更的 Code Owner | Intent 上评论 `/approve` `/changes`；平台 PR 做 PR Review | `lwjepiphany-maker` |
-| 开发负责人 | `aidlc-dev-leads` | 👤 代码评审 | 对 AI 代码 PR 做 **PR Review**（Approve / Request changes） | `lwjepiphany-maker` |
-| 发布负责人 | `aidlc-release` | 👤 上线审批 | 在 Actions 中审批 `production` 环境部署 | `lwjepiphany-maker` |
-| AI | GitHub App（沙箱：`aidlc-bot-demo-lab[bot]`） | 不审批 | 生成产物和代码、开 PR、评论、更新看板；文档 Gate 通过后合并产物 PR | — |
+| 业务发起人 | `aidlc-business` | 👤 Go/No-Go、📈 运行反馈（验收） | Intent 上评论 `/approve` `/reject` `/changes`、`/done` | `<business-user>` |
+| PO | `aidlc-po` | 👤 需求评审、👤 设计&Bolt评审（与架构师共同） | Intent 上评论 `/approve` `/changes` | `<business-user>` |
+| 架构师 | `aidlc-architects` | 👤 设计&Bolt评审（与 PO 共同）；`.github/` 下平台变更的 Code Owner | Intent 上评论 `/approve` `/changes`；平台 PR 做 PR Review | `<engineering-user>` |
+| 开发负责人 | `aidlc-dev-leads` | 👤 代码评审 | 对 AI 代码 PR 做 **PR Review**（Approve / Request changes） | `<engineering-user>` |
+| 发布负责人 | `aidlc-release` | 👤 上线审批 | 在 Actions 中审批 `production` 环境部署 | `<engineering-user>` |
+| AI | GitHub App（例如 `aidlc-bot-<your-org>[bot]`） | 不审批 | 生成产物和代码、开 PR、评论、更新看板；文档 Gate 通过后合并产物 PR | — |
 
-**职责分离（沙箱即按此配置，见 `env/sandbox.json`）**：同一个人不同时承担业务侧（业务发起人/PO）和工程侧（架构师/开发负责人/发布负责人）的 Gate。因此「设计&Bolt评审」需要架构师和 PO **两个人分别** `/approve` 才会通过。沙箱实跑中，架构师先 `/approve` 时 bot 回复“已记录架构师的批准，还需要 PO 批准”，PO 批准后才放行。
+**职责分离（示例成员文件即按此配置，见 `platform/env/members.example.json`）**：同一个人不同时承担业务侧（业务发起人/PO）和工程侧（架构师/开发负责人/发布负责人）的 Gate。因此「设计&Bolt评审」需要架构师和 PO **两个人分别** `/approve` 才会通过。参考运行中，架构师先 `/approve` 时 bot 回复“已记录架构师的批准，还需要 PO 批准”，PO 批准后才放行。
 
 所有 AI-DLC teams 对项目仓库都是 **write（push）** 权限：CODEOWNERS 指定的 team 必须有写权限，其 Review 才会被识别为代码所有者审查（业务/PO 也会被自动请求审阅 `aidlc-docs/` 下的产物 PR）。
 
@@ -46,15 +47,15 @@
 | **代码 Gate** | 开发负责人对代码 PR 做 **PR Review → Approve** | 开发负责人点 Merge | 分支规则要求所有 PR 至少 1 个批准（含 Code Owners）；AI 的 PR 由 bot 署名，人可以批准 |
 | **上线 Gate** | 发布负责人在 Actions 中 **Review deployments → Approve** | — | `production` 环境的 required reviewers = `aidlc-release` |
 
-> 默认分支 ruleset（`aidlc-default-branch`）要求**所有 PR 至少 1 个批准（含 Code Owners）**、禁止 force push 与删除。**当前没有把 CI 设为必需检查**，客户环境建议补上（见 `ghec-migration.md` 第 3.7 节）。
+> 默认分支 ruleset（`aidlc-default-branch`）要求**所有 PR 至少 1 个批准（含 Code Owners）**、禁止 force push 与删除。**当前没有把 CI 设为必需检查**，企业环境建议补上（见 `ghec-migration.md` 第 3.7 节）。
 > 由于文档 Gate 的审批发生在 Intent 评论里（而不是 PR Review），GitHub App 被加为 ruleset 的 **bypass actor（仅限合并 PR 时）**，这样 `/approve` 后它才能合并产物 PR。App 不能直接 push 到默认分支。
 
 ### 2.2 为什么 AI 必须用 bot 身份
 
 - GitHub 不允许 PR 作者批准自己的 PR。如果 AI 用开发者本人的令牌开 PR，这个开发者就无法做代码 Review。
-- runner 配置了 App 凭据（`tools/.env` 中的 `AIDLC_APP_ID`、`AIDLC_APP_KEY_FILE`）后，会用 App 安装令牌以 `<app-slug>[bot]` 的身份 commit、push、开 PR、评论和更新看板；commit 的作者也是 bot。沙箱中所有 AI 产物和代码 PR（#2、#4、#5、#12）的作者都是 `aidlc-bot-demo-lab[bot]`。
+- runner 配置了 App 凭据（`tools/.env` 中的 `AIDLC_APP_ID`、`AIDLC_APP_KEY_FILE`）后，会用 App 安装令牌以 `<app-slug>[bot]` 的身份 commit、push、开 PR、评论和更新看板；commit 的作者也是 bot。参考运行中所有 AI 产物和代码 PR 的作者都是 `aidlc-bot-<your-org>[bot]`。
 - 不配置 App 时 runner 会退回使用本人令牌，并给出警告。
-- 客户环境使用 Copilot 时，文档和代码 PR 的作者是 Copilot；评论、看板更新、合并产物 PR 仍由客户自己的 App 完成。
+- 企业环境使用 Copilot 时，文档和代码 PR 的作者是 Copilot；评论、看板更新、合并产物 PR 仍由企业自己的 App 完成。
 
 ---
 
@@ -79,9 +80,9 @@
 | 13 | ✅ 完成（done） | — | 结束 | — |
 
 补充说明：
-- **Unit 和 Intent 分别流转**。Unit 上线后直接进入 ✅ 完成；Intent 要等它下面的全部 Unit 完成，才进入 🧪 构建测试 → 👤 上线审批 → 📈 运行反馈。沙箱中 U1 已完成，U2–U5 未开始，所以 Intent #1 仍停在「🤖 Bolt构建中」。
+- **Unit 和 Intent 分别流转**。Unit 上线后直接进入 ✅ 完成；Intent 要等它下面的全部 Unit 完成，才进入 🧪 构建测试 → 👤 上线审批 → 📈 运行反馈。例如参考运行中 U1 已完成、U2–U5 未开始，所以 Intent #1 仍停在「🤖 Bolt构建中」。
 - **不会产生“空上线审批”**：只修改 `aidlc-docs/**` 的推送不触发 `deploy.yml`；没有处于「🧪 构建测试」的卡片时（例如平台自身的 chore PR），跳过 production 审批；仓库刚由模板生成、bootstrap 还没写入仓库变量时，也直接跳过。
-- 代码评审中发现、但不阻塞本次合并的问题，登记为 Task（Issue Type = Task），挂到 Intent 下跟踪。沙箱中 U1 Review 发现的“模拟鉴权不能用于生产”就登记为 Task #13。
+- 代码评审中发现、但不阻塞本次合并的问题，登记为 Task（Issue Type = Task），挂到 Intent 下跟踪。参考运行中 U1 Review 发现的“模拟鉴权不能用于生产”就登记为一个 Task。
 
 辅助字段：`Waiting On`（🤖 AI / 👤 Human / ❓ Answers / —）、`Approver Role`、`Gate Decision`、`Revision #`、`Artifact`（产物目录链接）、`Bolt`（3 天一个迭代）、`Unit ID`、`AI Agent`、`Target Date`（intake 从表单的“约束与截止日期”中识别 `YYYY-MM-DD`）、`Business Value`（来自表单的优先级）。
 
@@ -112,10 +113,10 @@ AI 在每个文档阶段生成 `questions.md`（AI-DLC 格式：选择题 + `X. 
 - 在产物 PR 中直接编辑 `questions.md` 的 `[Answer]:`。
 
 **回答之后怎么办**：
-- 答案会**改变产物结论**时（例如范围变化），评论 `/changes 已回答问题，请据此修订`，让 AI 重新生成。沙箱中业务方回答 Q1–Q9 后 `/changes`，AI 修订后把建议从“有条件 Go”改为“建议 Go”，并通过矛盾检测追加了 Q10、Q11。
+- 答案会**改变产物结论**时（例如范围变化），评论 `/changes 已回答问题，请据此修订`，让 AI 重新生成。参考运行中业务方回答 Q1–Q9 后 `/changes`，AI 修订后把建议从“有条件 Go”改为“建议 Go”，并通过矛盾检测追加了 Q10、Q11。
 - 答案只是**确认 AI 的推荐选项**时，可以直接 `/approve`：Gate 通过时会把答案写回 `questions.md` 再合并，下一阶段的 AI 也会读到这些答案。
 
-**规则（已在沙箱中验证）**：
+**规则（已在参考运行中验证）**：
 
 | 规则 | 实现方式 |
 |---|---|
@@ -133,25 +134,25 @@ AI 在每个文档阶段生成 `questions.md`（AI-DLC 格式：选择题 + `X. 
 前提（平台管理员一次性完成，见第 9 节）：org 已初始化、GitHub App 已配置。
 
 ```bash
-cd aidlc-platform
+cd platform                                              # 本 sample 仓库中的平台目录
 gh auth refresh -h github.com -s project,admin:org      # 首次需要
 
 # 先演练，确认计划
 python3 bootstrap/new_project.py --org <ORG> --repo loyalty-points --title "会员积分系统" --dry-run
-# 真正执行（沙箱实测约 1 分钟：coupon-center 用时 68 秒）
+# 真正执行（参考运行实测约 1 分钟）
 python3 bootstrap/new_project.py --org <ORG> --repo loyalty-points --title "会员积分系统"
 ```
 
 脚本会：
 
-1. 从模板仓库 `aidlc-project-template` 创建仓库（默认 public；GitHub Free 下 private 仓库不支持 rulesets/环境审批；GHEC 用 `--visibility private`）
+1. 从模板仓库 `<ORG>/aidlc-project-template`（即本 sample 的 `project-template/` 单独推送后的仓库，见第 9 节）创建仓库（默认 public；GitHub Free 下 private 仓库不支持 rulesets/环境审批；GHEC 用 `--visibility private`）
 2. 复制模板 Project「AI-DLC 项目模板」（字段、视图一并带上；不含 draft issues），Bolt 迭代重置为从今天开始；模板不存在时按 config 直接创建
 3. 删除已启用的 Project 内置 workflows（状态由 Actions 统一管理）
 4. 关联 Project 与仓库；设置仓库变量 `AIDLC_PROJECT_OWNER` / `AIDLC_PROJECT_NUMBER` / `AIDLC_AI_AGENT`
 5. 创建/更新标签；授予 5 个 AI-DLC teams push 权限，并设为 Project 协作者
 6. 创建 `production` 环境（审批人 = `aidlc-release`）与默认分支 ruleset（App 作为 bypass，仅限合并 PR）
 7. 检查 org 级 `AIDLC_APP_ID` / `AIDLC_APP_PRIVATE_KEY` 与 App 安装范围
-8. org 不是 `aidlc-demo-lab` 时，自动把 `.github/CODEOWNERS` 中的 org 名替换为实际 org
+8. 自动把 `.github/CODEOWNERS` 中的占位 org `your-org` 替换为实际 org
 
 脚本可重复执行：已存在的资源会跳过或按 config 补齐，适合修复“半途失败”的情况。写操作不会自动重试（避免超时后重复创建资源）；复制 Project 超时时，会先按标题检查是否其实已经复制成功。
 
@@ -189,7 +190,7 @@ python3 tools/aidlc.py publish <N>               # 继续：开/更新 PR、推�
 
 ## 7. 切换 AI：Kiro → Copilot
 
-看板与流程与 AI 工具无关，切换只改“谁来生成产物/代码”。完整的客户环境步骤见 [`ghec-migration.md`](ghec-migration.md)。
+看板与流程与 AI 工具无关，切换只改“谁来生成产物/代码”。完整的企业环境步骤见 [`ghec-migration.md`](ghec-migration.md)。
 
 | 步骤 | 命令 / 操作 |
 |---|---|
@@ -198,7 +199,7 @@ python3 tools/aidlc.py publish <N>               # 继续：开/更新 PR、推�
 | 3. 文档阶段 | `python3 tools/aidlc.py run <N>`：runner 在 Intent 上贴出完整的阶段任务说明（含 PR 中必须包含的 `AIDLC-Intent` / `AIDLC-Stage` 标记行），再把 issue 指派给 `@copilot`。Copilot 开好 PR 后运行 `python3 tools/aidlc.py finalize <N>`，补标记和标签、校验必需文件、推进到 Gate |
 | 4. 代码阶段 | `python3 tools/aidlc.py run <Unit 编号>`：同样贴出任务说明（要求 PR 包含 `AIDLC-Unit: #M` 和 `Closes #M`）并指派 Copilot；Copilot 开 PR 后由 `code-pr.yml` 自动推进到「👤 代码评审」。**不要直接在 issue 侧栏指派 Copilot**，否则 Copilot 拿不到任务说明和标记行，自动化无法识别它的 PR |
 | 5. AI 代码初审 | 在 ruleset 中开启 “Automatically request Copilot code review”；人工批准仍是代码 Gate |
-| 6. AI 规则 | 沙箱用 `.kiro/steering/`；Copilot 读取 `.github/copilot-instructions.md` 与 `AGENTS.md`（由 `tools/sync_ai_rules.py` 从同一来源生成） |
+| 6. AI 规则 | Kiro 读取 `.kiro/steering/`；Copilot 读取 `.github/copilot-instructions.md` 与 `AGENTS.md`（由 `tools/sync_ai_rules.py` 从同一来源生成） |
 
 注意：
 - 前提是 GHEC + Copilot Business/Enterprise，org 策略已对相关成员开启 Copilot cloud agent；指派 Copilot 使用的是运行 runner 的人的令牌和 Copilot 席位。
@@ -218,7 +219,7 @@ python3 tools/aidlc.py publish <N>               # 继续：开/更新 PR、推�
 vim config/aidlc.config.json
 
 # 2. 校验并同步到模板仓库（.github/aidlc/aidlc.config.json）
-python3 bootstrap/sync_config.py                 # 校验失败会列出原因，不会写入
+python3 bootstrap/sync_config.py                 # 默认写入 ../project-template；校验失败会列出原因，不会写入
 
 # 3. 让看板对齐配置
 python3 bootstrap/setup_org.py --org <ORG>                 # 更新模板 Project（新建的项目会继承）
@@ -240,12 +241,12 @@ python3 bootstrap/sync_config.py --target ~/src/<已有仓库>
 
 对 runner（`tools/`）、Actions（`.github/workflows/`、`.github/aidlc/`）、AI 规则（`aidlc/rules/` 及生成的 `AGENTS.md` 等）的修改，和业务需求一样要经过评审：
 
-1. 先在模板仓库 `aidlc-project-template` 中修改并提交（新项目从这里继承）。修改 AI 规则后运行 `python3 tools/sync_ai_rules.py`，并用 `--check` 确认生成文件是最新的。
+1. 先在 `project-template/` 中修改并提交，再同步到已推送的模板仓库 `<ORG>/aidlc-project-template`（新项目从这里继承）。修改 AI 规则后运行 `python3 tools/sync_ai_rules.py`，并用 `--check` 确认生成文件是最新的。
 2. 已有项目仓库：建分支 `chore/platform-<主题>`，带入同样的改动，开 PR，PR 描述写清楚“变更 / 审核清单（Gate 语义是否改变）”。
 3. `.github/` 的 Code Owner 是架构师（CODEOWNERS），所以这类 PR 必须由架构师 Review 批准后才能合并。
-4. 沙箱中的两次平台变更就是这样合并的：PR #3（runner 手动推送模式、跨阶段答案传递、问题全局编号）、PR #6（Gate 回写答案、跳过空上线、Actions 升级到 Node 24）。两个 PR 都由 bot 打开，架构师 `lwjepiphany-maker` Review 后合并。合并平台 PR 不会触发上线审批（见第 3 节补充说明）。
+4. 参考运行中的两次平台变更就是这样合并的：一次是 runner 手动推送模式、跨阶段答案传递、问题全局编号；另一次是 Gate 回写答案、跳过空上线、Actions 升级到 Node 24。两个 PR 都由 bot 打开，架构师 Review 后合并。合并平台 PR 不会触发上线审批（见第 3 节补充说明）。
 
-> 说明：沙箱中 `aidlc-platform` 和 `aidlc-project-template` 两个仓库本身没有配置 ruleset，修改是直接提交的。客户环境建议给这两个仓库也加上“至少 1 个批准”的 ruleset，并把架构师设为 Code Owner。
+> 说明：参考运行中平台仓库和模板仓库本身没有配置 ruleset，修改是直接提交的。生产环境建议给这两个仓库也加上“至少 1 个批准”的 ruleset，并把架构师设为 Code Owner。
 
 ---
 
@@ -253,6 +254,9 @@ python3 bootstrap/sync_config.py --target ~/src/<已有仓库>
 
 ```bash
 gh auth refresh -h github.com -s project,admin:org
+# 0) 把 project-template/ 单独推送为模板仓库 <ORG>/aidlc-project-template（必须在 setup_org.py 之前）：
+bash bootstrap/publish_template.sh <ORG>          # 只打印要执行的命令，不做任何修改
+cp env/members.example.json env/<你的成员文件>.json # 把占位 login 换成真实 GitHub 用户名
 python3 bootstrap/setup_org.py --org <ORG> --members-file env/<你的成员文件>.json --dry-run
 python3 bootstrap/setup_org.py --org <ORG> --members-file env/<你的成员文件>.json
 # 创建 GitHub App 后：
@@ -271,7 +275,7 @@ python3 bootstrap/setup_app_secrets.py --org <ORG> --app-id <APP_ID> --key-file 
 
 ### 9.2 GitHub App（创建一次）
 
-1. Org Settings → Developer settings → GitHub Apps → New GitHub App。名称全局唯一，例如 `aidlc-bot-<org>`（沙箱为 `aidlc-bot-demo-lab`）；Webhook 取消勾选 Active
+1. Org Settings → Developer settings → GitHub Apps → New GitHub App。名称全局唯一，例如 `aidlc-bot-<org>`；Webhook 取消勾选 Active
 2. 权限：Organization → Projects: Read & write、Members: Read；Repository → Contents / Issues / Pull requests: Read & write、Metadata: Read（不需要 Workflows 权限）
 3. 生成私钥（.pem），记下 App ID；Install App → 选择 org → **All repositories**
 4. 运行 `setup_app_secrets.py`（设置 org 变量 `AIDLC_APP_ID`、密钥 `AIDLC_APP_PRIVATE_KEY`，visibility = all）
@@ -280,19 +284,18 @@ python3 bootstrap/setup_app_secrets.py --org <ORG> --app-id <APP_ID> --key-file 
 
 ---
 
-## 10. 沙箱实跑中发现并修复的问题
+## 10. 参考运行中发现并修复的问题
 
 | # | 现象 | 原因 | 修复 | 位置 |
 |---|---|---|---|---|
-| 1 | 新建项目时出现两个同名 Project | 复制 Project 的请求超时，但服务端其实已完成，脚本自动重试又复制了一次 | 写操作不再自动重试；复制超时后先按标题查找 | `aidlc-platform` `bootstrap/gh.py`、`project_ops.py` |
-| 2 | 在上一个 Gate 回答的问题（Q10/Q11），下一阶段 AI 仍当作待定 | runner 只读取本阶段的评论 | 读取 issue 全部历史中的答案，交给每个阶段 | runner `collect_answers`（PR #3） |
-| 3 | 不同阶段都有 Q1，`Q1: A` 有歧义 | 每个阶段从 Q1 重新编号 | 问题编号在 Intent 内全局唯一 | AI 规则与问题格式（PR #3） |
-| 4 | 合并进 main 的 `questions.md` 中 `[Answer]:` 是空的 | 人在 issue 评论里回答，没有写回文件 | Gate 通过时写回答案再合并；问题全部答完时移除 `needs-answers` | `gate-command.js`（PR #6） |
-| 5 | 合并平台 chore PR 也弹出 production 上线审批 | `deploy.yml` 在任何非文档推送时都进入审批 | 没有处于「🧪 构建测试」的卡片时跳过审批 | `deploy.yml`（PR #6） |
-| 6 | 仓库由模板生成后的首次提交，部署流程报错 | 此时 bootstrap 还没写入仓库变量 | 仓库变量缺失时跳过 | `deploy.yml`（PR #6） |
-| 7 | 本机有 pre-push 合规检查时 runner 无法自动推送 | runner 默认直接 push | 增加手动推送模式（`--manual-push` + `publish`） | runner（PR #3） |
+| 1 | 新建项目时出现两个同名 Project | 复制 Project 的请求超时，但服务端其实已完成，脚本自动重试又复制了一次 | 写操作不再自动重试；复制超时后先按标题查找 | `platform/bootstrap/gh.py`、`project_ops.py` |
+| 2 | 在上一个 Gate 回答的问题（Q10/Q11），下一阶段 AI 仍当作待定 | runner 只读取本阶段的评论 | 读取 issue 全部历史中的答案，交给每个阶段 | runner `collect_answers` |
+| 3 | 不同阶段都有 Q1，`Q1: A` 有歧义 | 每个阶段从 Q1 重新编号 | 问题编号在 Intent 内全局唯一 | AI 规则与问题格式 |
+| 4 | 合并进 main 的 `questions.md` 中 `[Answer]:` 是空的 | 人在 issue 评论里回答，没有写回文件 | Gate 通过时写回答案再合并；问题全部答完时移除 `needs-answers` | `gate-command.js` |
+| 5 | 合并平台 chore PR 也弹出 production 上线审批 | `deploy.yml` 在任何非文档推送时都进入审批 | 没有处于「🧪 构建测试」的卡片时跳过审批 | `deploy.yml` |
+| 6 | 仓库由模板生成后的首次提交，部署流程报错 | 此时 bootstrap 还没写入仓库变量 | 仓库变量缺失时跳过 | `deploy.yml` |
+| 7 | 本机有 pre-push 合规检查时 runner 无法自动推送 | runner 默认直接 push | 增加手动推送模式（`--manual-push` + `publish`） | runner |
 
-> 修复 4 上线之前通过的两个 Gate（立项、需求），其 `questions.md` 中 Q10–Q17 的 `[Answer]:` 仍为空，答案保留在 Intent #1 的评论中；设计阶段的 6 个答案已由 Gate 写回。
 
 ---
 
@@ -307,11 +310,11 @@ python3 bootstrap/setup_app_secrets.py --org <ORG> --app-id <APP_ID> --key-file 
 | 单选选项“整体覆盖”：不带原 id 会清空卡片上的值 | 脚本更新时总是带上原选项 id；默认不删除旧选项 |
 | `GITHUB_TOKEN` 不能访问 org Project | Actions 使用 GitHub App 令牌（`actions/create-github-app-token`） |
 | Actions 不能被看板卡片移动触发（`projects_v2_item` 不是 Actions 事件） | 状态变化统一由 issue/PR/评论事件驱动 |
-| Free 计划 private 仓库不支持 rulesets / 环境 required reviewers | 沙箱用 public 仓库；客户 GHEC 可用 private |
-| 环境 required reviewers 任意 1 人批准即可；最多 6 个用户/team；管理员默认可绕过 | 发布审批由 `aidlc-release` 任一成员完成；客户环境建议开启 `--prevent-self-review` 并收紧管理员绕过 |
+| Free 计划 private 仓库不支持 rulesets / 环境 required reviewers | Free 计划下用 public 仓库；GitHub Team / GHEC 可用 private |
+| 环境 required reviewers 任意 1 人批准即可；最多 6 个用户/team；管理员默认可绕过 | 发布审批由 `aidlc-release` 任一成员完成；企业环境建议开启 `--prevent-self-review` 并收紧管理员绕过 |
 | 限额：每个 Project 50 个字段（含内置）、单选 50 个选项、50,000 个 item（含归档）；org Issue Types 最多 25 个；每个父 issue 最多 100 个子 issue | `sync_config.py` 会校验字段/选项数量 |
 | AI-DLC teams 是 org 级共享的 | 同一 org 内所有项目使用同一组审批 team；不同事业部需要不同审批人时，按事业部拆 org，或扩展配置为按项目指定 team（需改造） |
 | 问题编号全局唯一依赖 AI 遵守规则 | runner 不做硬校验；评审时留意 |
-| Copilot 指派 / agent tasks API、Issue forms 等部分能力仍为 public preview；Copilot 审批默认不计入必需批准 | 人工审批作为 Gate；客户演示时说明 |
+| Copilot 指派 / agent tasks API、Issue forms 等部分能力仍为 public preview；Copilot 审批默认不计入必需批准 | 人工审批作为 Gate；演示时说明 |
 | GitHub Models 已于 2026-07-30 退役 | 不使用 `models: read`；AI 由本地 Kiro CLI 或 Copilot 提供 |
 | GHEC 为海外 SaaS（Copilot 运行环境、GitHub 托管 runner 均在海外） | 需部署到 AWS 中国区时评估网络与合规，可用自建 runner |
