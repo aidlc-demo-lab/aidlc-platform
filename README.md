@@ -2,7 +2,9 @@
 
 > 仓库布局说明：开源版本中 `platform/` 与 `project-template/` 位于同一个仓库；在组织中部署时二者拆为两个仓库（`aidlc-platform` 与 `aidlc-project-template`）。下文的 `../project-template` 对应本地克隆的 `../aidlc-project-template`，运行 `sync_config.py` 时用 `--target ../aidlc-project-template` 指定。
 
-AI-DLC（AI-Driven Development Lifecycle）在 GitHub Projects v2 上的平台部分：**配置单一事实来源 + 一键 bootstrap 脚本**（落地手册在仓库根目录的 [`docs/`](docs/)）。
+> 基于 **AI-DLC 2.0**：开源参考实现 [awslabs/aidlc-workflows](https://github.com/awslabs/aidlc-workflows) **v2.11.5**。
+
+AI-DLC 2.0（AI-Driven Development Lifecycle）在 GitHub Projects v2 上的平台部分：**配置单一事实来源 + 一键 bootstrap 脚本**（落地手册在仓库根目录的 [`docs/`](docs/)）。
 每个新倡议（initiative）用一条命令得到一套完整配置的仓库 + 看板。
 
 ## 文档
